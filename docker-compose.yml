@@ -1,0 +1,70 @@
+services:
+  arithmetic_server:
+    build:
+      context: .
+      target: runtime
+    container_name: arithmetic_server
+    command: python ./mcp/servers/arithmetic_server/arithmetic_server.py
+    ports:
+      - "8000:8000"
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PYTHONDONTWRITEBYTECODE=1
+    networks:
+      - agent-network
+
+  website_builder_agent:
+    build:
+      context: .
+      target: runtime
+    container_name: website_builder_agent
+    command: python -m agents.website_builder_simple --host 0.0.0.0 --port 10000
+    ports:
+      - "10000:10000"
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PYTHONDONTWRITEBYTECODE=1
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY:-}
+    depends_on:
+      arithmetic_server:
+        condition: service_started
+    networks:
+      - agent-network
+
+  host_agent:
+    build:
+      context: .
+      target: runtime
+    container_name: host_agent
+    command: python -m agents.host_agent --host 0.0.0.0 --port 10001
+    ports:
+      - "10001:10001"
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PYTHONDONTWRITEBYTECODE=1
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY:-}
+    depends_on:
+      - arithmetic_server
+      - website_builder_agent
+    networks:
+      - agent-network
+
+  cmd_client:
+    build:
+      context: .
+      target: runtime
+    container_name: cmd_client
+    command: python -m app.cmd.cmd --agent http://host_agent:10001
+    stdin_open: true
+    tty: true
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PYTHONDONTWRITEBYTECODE=1
+    depends_on:
+      - host_agent
+    networks:
+      - agent-network
+
+networks:
+  agent-network:
+    driver: bridge
